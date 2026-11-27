@@ -7,9 +7,7 @@ app= FastAPI(title="Expenditure Splitter")
 
 Base.metadata.create_all(bind=engine)
 
-groups=[]
-expenses=[]
-new_expense_id=1
+
 
 #User endpoints
 @app.post("/users", response_model=userout,status_code=201)
@@ -62,39 +60,26 @@ def get_group(group_id:int, db:Session=Depends(get_db)):
 #Expense endpoints
 @app.post("/groups/{group_id}/expenses", response_model=ExpenseOut, status_code=201)
 def create_expense(group_id:int, expense:ExpenseCreate, db:Session=Depends(get_db)):
-    global new_expense_id
-
-    group=None
-    for g in groups:
-        if g["id"] == group_id:
-            group=g
-            break
+    group=db.query(models.Group).filter(models.Group.id == group_id).first()
     if group is None:
         raise HTTPException(status_code=404, detail="Group not found")
 
-    if expense.paid_by not in group["member_ids"]:
+    if expense.paid_by not in group.member_ids:
         raise HTTPException(status_code=400, detail="User is not a member of the group")
 
-    new_expense={"id":new_expense_id,"group_id":group_id,"description":expense.description,"amount":expense.amount,"paid_by":expense.paid_by}
-    expenses.append(new_expense)
-    new_expense_id+=1
+    new_expense=models.Expense(group_id=group_id,description=expense.description,amount=expense.amount,paid_by=expense.paid_by)
+    db.add(new_expense)
+    db.commit()
+    db.refresh(new_expense)
     return new_expense
 
 @app.get("/groups/{group_id}/expenses", response_model=list[ExpenseOut])
-def list_expenses(group_id:int):
-    group=None
-    for g in groups:
-        if g["id"] == group_id:
-            group=g
-            break
+def list_expenses(group_id:int, db:Session=Depends(get_db)):
+    group=db.query(models.Group).filter(models.Group.id == group_id).first()
     if group is None:
         raise HTTPException(status_code=404, detail="Group not found")
 
-    group_expenses=[]
-    for e in expenses:
-        if e["group_id"] == group_id:
-            group_expenses.append(e)
-    return group_expenses
+    return db.query(models.Expense).filter(models.Expense.group_id == group_id).all()
 
 
 #Default endpoints

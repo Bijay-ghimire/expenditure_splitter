@@ -28,6 +28,7 @@ class ExpenseCreate(BaseModel):
 
 
 class ExpenseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     group_id: int
     description: str
