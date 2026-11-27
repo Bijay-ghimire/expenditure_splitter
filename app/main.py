@@ -1,63 +1,100 @@
-from fastapi import FastAPI,HTTPException
-from app.schemas import usercreate,userout,groupcreate,groupout
-
+from fastapi import FastAPI,HTTPException,Depends
+from sqlalchemy.orm import Session
+from app.schemas import usercreate,userout,groupcreate,groupout,ExpenseCreate,ExpenseOut
+from app.database import engine,Base,get_db
+from app import models
 app= FastAPI(title="Expenditure Splitter")
 
-users=[]
-new_user_id=1
+Base.metadata.create_all(bind=engine)
+
 groups=[]
-new_group_id=1
+expenses=[]
+new_expense_id=1
 
 #User endpoints
 @app.post("/users", response_model=userout,status_code=201)
-def create_user(user:usercreate):
-    global new_user_id
-    new_user={"id":new_user_id,"name":user.name,"email":user.email}
-    users.append(new_user)
-    new_user_id+=1
+def create_user(user:usercreate, db:Session=Depends(get_db)):
+    new_user=models.User(name=user.name,email=user.email)
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
     return new_user
 
 @app.get("/users", response_model=list[userout])
-def list_users():
-    return users
+def list_users(db:Session=Depends(get_db)):
+    return db.query(models.User).all()
 
 @app.get("/users/{user_id}",response_model=userout)
-def get_user(user_id:int):
-    for user in users:
-        if user["id"] == user_id:
-            return user
-    raise HTTPException(status_code=404, detail="User not found")
+def get_user(user_id:int, db:Session=Depends(get_db)):
+    user=db.query(models.User).filter(models.User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
 
 
 
 #Group endpoints
 @app.post("/groups",response_model=groupout,status_code=201)
-def create_group(group:groupcreate):
-    global new_group_id
+def create_group(group:groupcreate, db:Session=Depends(get_db)):
+    new_group=models.Group(name=group.name)
 
-    for member_id in group.member_ids:
-        found=False
-        for user in users:
-            if user["id"] == member_id:
-                found=True
-        if not found:
+    for member_id in set(group.member_ids):
+        user=db.query(models.User).filter(models.User.id == member_id).first()
+        if user is None:
             raise HTTPException(status_code=404, detail=f"User {member_id} not found")
+        new_group.members.append(user)
 
-    new_group={"id":new_group_id,"name":group.name,"member_ids":group.member_ids}
-    groups.append(new_group)
-    new_group_id+=1
+    db.add(new_group)
+    db.commit()
+    db.refresh(new_group)
     return new_group
 
 @app.get("/groups", response_model=list[groupout])
-def list_groups():
-    return groups
+def list_groups(db:Session=Depends(get_db)):
+    return db.query(models.Group).all()
 
 @app.get("/groups/{group_id}", response_model=groupout)
-def get_group(group_id:int):
-    for group in groups:
-        if group["id"] == group_id:
-            return group
-    raise HTTPException(status_code=404, detail="Group not found")
+def get_group(group_id:int, db:Session=Depends(get_db)):
+    group=db.query(models.Group).filter(models.Group.id == group_id).first()
+    if group is None:
+        raise HTTPException(status_code=404, detail="Group not found")
+    return group
+#Expense endpoints
+@app.post("/groups/{group_id}/expenses", response_model=ExpenseOut, status_code=201)
+def create_expense(group_id:int, expense:ExpenseCreate, db:Session=Depends(get_db)):
+    global new_expense_id
+
+    group=None
+    for g in groups:
+        if g["id"] == group_id:
+            group=g
+            break
+    if group is None:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    if expense.paid_by not in group["member_ids"]:
+        raise HTTPException(status_code=400, detail="User is not a member of the group")
+
+    new_expense={"id":new_expense_id,"group_id":group_id,"description":expense.description,"amount":expense.amount,"paid_by":expense.paid_by}
+    expenses.append(new_expense)
+    new_expense_id+=1
+    return new_expense
+
+@app.get("/groups/{group_id}/expenses", response_model=list[ExpenseOut])
+def list_expenses(group_id:int):
+    group=None
+    for g in groups:
+        if g["id"] == group_id:
+            group=g
+            break
+    if group is None:
+        raise HTTPException(status_code=404, detail="Group not found")
+
+    group_expenses=[]
+    for e in expenses:
+        if e["group_id"] == group_id:
+            group_expenses.append(e)
+    return group_expenses
 
 
 #Default endpoints
