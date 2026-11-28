@@ -34,4 +34,9 @@ class ExpenseOut(BaseModel):
     description: str
     amount: float
     paid_by: int    
-    
+class BalanceOut(BaseModel):
+    user_id: int
+    name: str
+    paid: float
+    share: float
+    balance: float    

@@ -1,6 +1,6 @@
 from fastapi import FastAPI,HTTPException,Depends
 from sqlalchemy.orm import Session
-from app.schemas import usercreate,userout,groupcreate,groupout,ExpenseCreate,ExpenseOut
+from app.schemas import usercreate,userout,groupcreate,groupout,ExpenseCreate,ExpenseOut,BalanceOut
 from app.database import engine,Base,get_db
 from app import models
 app= FastAPI(title="Expenditure Splitter")
@@ -81,7 +81,35 @@ def list_expenses(group_id:int, db:Session=Depends(get_db)):
 
     return db.query(models.Expense).filter(models.Expense.group_id == group_id).all()
 
+#Balance endpoint
+@app.get("/groups/{group_id}/balances", response_model=list[BalanceOut])
+def get_balances(group_id:int, db:Session=Depends(get_db)):
+    group=db.query(models.Group).filter(models.Group.id == group_id).first()
+    if group is None:
+        raise HTTPException(status_code=404, detail="Group not found")
 
+    group_expenses=db.query(models.Expense).filter(models.Expense.group_id == group_id).all()
+
+    total=0
+    for e in group_expenses:
+        total+=e.amount
+
+    share=total/len(group.members)
+
+    result=[]
+    for user in group.members:
+        paid=0
+        for e in group_expenses:
+            if e.paid_by == user.id:
+                paid+=e.amount
+        result.append({
+            "user_id":user.id,
+            "name":user.name,
+            "paid":round(paid,2),
+            "share":round(share,2),
+            "balance":round(paid-share,2),
+        })
+    return result
 #Default endpoints
 @app.get("/")
 def root():
