@@ -1,3 +1,4 @@
+#This project was purely for learning fastAPI only and is not perfect to be used without any improvements
 # Expenditure Splitter API
 
 A backend API for splitting shared expenses within a group (trips, roommates, hostel friends). Create users and groups, record who paid for what, and see how much each person owes or is owed.
